@@ -4,6 +4,8 @@
 *.db
 .beads-credential-key
 .gc/
+!gascity/roles/overlay/.gc/
+!gascity/roles/overlay/.gc/**
 
 # Gas City
 .beads/*

@@ -3542,6 +3542,55 @@ description = "Override sink that writes the base triage report contract."
             self.assertNotIn("/data/projects", text)
             self.assertNotIn("gascity-packs-worktrees", text)
 
+    def test_role_overlay_materializes_formula_scripts_and_schemas(self) -> None:
+        root = pathlib.Path(__file__).resolve().parents[1]
+        overlay_scripts = root / "roles" / "overlay" / ".gc" / "scripts"
+        overlay_schemas = overlay_scripts / "schemas" / "build"
+        canonical_scripts = root / "assets" / "scripts"
+        canonical_schemas = root / "schemas" / "build"
+
+        self.assertTrue(
+            overlay_scripts.is_dir(),
+            "gc-roles must stage .gc/scripts into every workdir",
+        )
+        self.assertTrue(
+            overlay_schemas.is_dir(),
+            "the staged validator must carry its build schemas",
+        )
+
+        script_paths = sorted(
+            path.relative_to(canonical_scripts)
+            for path in canonical_scripts.rglob("*")
+            if path.is_file() and "__pycache__" not in path.parts
+        )
+        overlay_script_paths = sorted(
+            path.relative_to(overlay_scripts)
+            for path in overlay_scripts.rglob("*")
+            if path.is_file() and overlay_schemas not in path.parents
+        )
+        self.assertEqual(overlay_script_paths, script_paths)
+        for relative_path in script_paths:
+            with self.subTest(script=relative_path):
+                self.assertEqual(
+                    (overlay_scripts / relative_path).read_bytes(),
+                    (canonical_scripts / relative_path).read_bytes(),
+                )
+
+        schema_paths = sorted(
+            path.relative_to(canonical_schemas)
+            for path in canonical_schemas.glob("*.yaml")
+        )
+        self.assertEqual(
+            sorted(path.relative_to(overlay_schemas) for path in overlay_schemas.glob("*.yaml")),
+            schema_paths,
+        )
+        for relative_path in schema_paths:
+            with self.subTest(schema=relative_path):
+                self.assertEqual(
+                    (overlay_schemas / relative_path).read_bytes(),
+                    (canonical_schemas / relative_path).read_bytes(),
+                )
+
     def test_producer_stages_gate_artifacts_with_bounded_repair(self) -> None:
         root = pathlib.Path(__file__).resolve().parents[1]
 
@@ -3579,9 +3628,12 @@ description = "Override sink that writes the base triage report contract."
         beads_by_id: dict[str, str],
         bead_id: str,
         extra_env: dict[str, str] | None = None,
+        script_path: pathlib.Path | None = None,
     ) -> subprocess.CompletedProcess:
         root = pathlib.Path(__file__).resolve().parents[1]
-        script = root / "assets" / "scripts" / "checks" / "build-artifact-valid.sh"
+        script = script_path or (
+            root / "assets" / "scripts" / "checks" / "build-artifact-valid.sh"
+        )
 
         with tempfile.TemporaryDirectory() as td:
             tmp = pathlib.Path(td)
@@ -4027,6 +4079,41 @@ description = "Override sink that writes the base triage report contract."
             )
             result = self._run_build_artifact_check(
                 {"loop": control, "root": root_bead}, "loop"
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("build artifact valid", result.stdout)
+
+    def test_materialized_build_artifact_check_uses_embedded_schemas(self) -> None:
+        root = pathlib.Path(__file__).resolve().parents[1]
+        script = (
+            root
+            / "roles"
+            / "overlay"
+            / ".gc"
+            / "scripts"
+            / "checks"
+            / "build-artifact-valid.sh"
+        )
+        with tempfile.TemporaryDirectory() as artifact_dir:
+            artifact = pathlib.Path(artifact_dir) / "requirements.md"
+            artifact.write_text(self._valid_requirements_artifact(), encoding="utf-8")
+
+            control = (
+                '[{"id": "loop", "metadata": {'
+                '"gc.root_bead_id": "root", '
+                '"gc.build.artifact_schema": "gc.build.requirements.v1", '
+                '"gc.build.artifact_path_keys": "gc.build.requirements_path"}}]'
+            )
+            root_bead = (
+                '[{"id": "root", "metadata": {'
+                f'"gc.build.requirements_path": "{artifact}"'
+                "}}]"
+            )
+            result = self._run_build_artifact_check(
+                {"loop": control, "root": root_bead},
+                "loop",
+                script_path=script,
             )
 
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
