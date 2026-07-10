@@ -669,6 +669,21 @@ def assert_pack_or_role_route_target(
 
 
 class FormulaAssetTests(unittest.TestCase):
+    def test_base_pack_keeps_control_dispatcher_resident(self) -> None:
+        root = pathlib.Path(__file__).resolve().parents[1]
+        pack = tomllib.loads((root / "pack.toml").read_text(encoding="utf-8"))
+
+        self.assertEqual(
+            pack.get("named_session"),
+            [
+                {
+                    "template": "core.control-dispatcher",
+                    "scope": "city",
+                    "mode": "always",
+                }
+            ],
+        )
+
     def test_expected_formula_set_is_convoy_first(self) -> None:
         root = pathlib.Path(__file__).resolve().parents[1]
         paths = sorted((root / "formulas").glob("*.formula.toml"))
