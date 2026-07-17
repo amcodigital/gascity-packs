@@ -1,5 +1,18 @@
 Use the built-in Gas City design authoring flow.
 
+Treat 300 seconds as a hard execution budget for this stage. Use this bounded
+execution order:
+
+1. Spend at most one provider turn on repository discovery. Read the approved
+   requirements artifact and only the specific repository files needed to name
+   affected areas. Do not run tests, builds, dependency installs, or broad repository searches.
+2. Write the smallest schema-valid plan immediately. Keep it concise, cover
+   every requirement ID, and include the required sections below. Record
+   uncertainty in the plan instead of extending discovery.
+3. Immediately record the plan path, set `gc.outcome=pass`, and close the
+   claimed step. Do not defer closure for optional analysis; the formula's
+   bounded artifact check and repair attempts handle validation findings.
+
 Create the implementation plan at the path recorded on the workflow root bead
 as `gc.build.plan_path` (fallback `gc.var.plan_path`). The artifact must be
 Markdown with YAML front matter, not JSON. Its front matter must declare

@@ -1764,6 +1764,30 @@ class FormulaAssetTests(unittest.TestCase):
             with self.subTest(step="decompose", fragment=fragment):
                 self.assertIn(fragment, decompose_description)
 
+    def test_build_basic_plan_prioritizes_bounded_artifact_delivery(self) -> None:
+        root = pathlib.Path(__file__).resolve().parents[1]
+        text = (root / "assets/workflows/build-basic/plan.md").read_text(
+            encoding="utf-8"
+        )
+
+        required = (
+            "Treat 300 seconds as a hard execution budget",
+            "Spend at most one provider turn on repository discovery",
+            "Do not run tests, builds, dependency installs, or broad repository searches",
+            "Write the smallest schema-valid plan immediately",
+            "Immediately record the plan path, set `gc.outcome=pass`, and close",
+        )
+        for fragment in required:
+            with self.subTest(fragment=fragment):
+                self.assertIn(fragment, text)
+
+        positions = [text.find(fragment) for fragment in required]
+        if any(position < 0 for position in positions):
+            return
+        self.assertLess(positions[0], positions[1])
+        self.assertLess(positions[1], positions[3])
+        self.assertLess(positions[3], positions[4])
+
     def test_build_basic_v2_uses_approachable_factory_techniques(self) -> None:
         root = pathlib.Path(__file__).resolve().parents[1]
         review = load_formula(root, "build-basic-review")
